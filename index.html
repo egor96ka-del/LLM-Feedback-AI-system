@@ -1,1 +1,320 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Ticket Triage Console — PoC</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap');
 
+  :root{
+    --bg:#0B0F14;
+    --panel:#121820;
+    --panel-2:#171F29;
+    --border:#232C37;
+    --text:#E6EDF3;
+    --text-dim:#8B98A5;
+    --amber:#F0B429;
+    --cyan:#38BDF8;
+    --green:#34D399;
+    --red:#F87171;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse 900px 500px at 20% -10%, #14202b 0%, transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    padding:28px;
+  }
+  .wrap{max-width:1180px;margin:0 auto;}
+
+  header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;border-bottom:1px solid var(--border);padding-bottom:16px;}
+  h1{font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;margin:0;letter-spacing:0.5px;}
+  h1 span{color:var(--cyan);}
+  .subtitle{color:var(--text-dim);font-size:13px;margin-top:4px;}
+
+  .threshold-box{display:flex;align-items:center;gap:10px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text-dim);}
+  .threshold-box input[type=range]{width:140px;accent-color:var(--cyan);}
+  .threshold-val{color:var(--cyan);font-weight:700;min-width:34px;display:inline-block;}
+
+  .grid{display:grid;grid-template-columns:1fr 1.15fr;gap:20px;}
+  @media (max-width:880px){.grid{grid-template-columns:1fr;}}
+
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:20px;}
+  .panel-title{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:1.2px;color:var(--text-dim);text-transform:uppercase;margin-bottom:12px;}
+
+  textarea{
+    width:100%;min-height:150px;background:var(--panel-2);border:1px solid var(--border);
+    color:var(--text);border-radius:8px;padding:12px;font-family:'Inter',sans-serif;font-size:14px;
+    resize:vertical;line-height:1.5;
+  }
+  textarea:focus{outline:none;border-color:var(--cyan);}
+
+  .samples{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+  .sample-btn{
+    font-size:11px;padding:6px 10px;border-radius:6px;border:1px solid var(--border);
+    background:transparent;color:var(--text-dim);cursor:pointer;font-family:'Inter',sans-serif;
+  }
+  .sample-btn:hover{border-color:var(--cyan);color:var(--cyan);}
+
+  .analyze-btn{
+    margin-top:14px;width:100%;padding:12px;border-radius:8px;border:none;
+    background:linear-gradient(180deg,#3ecbff,#1596d6);color:#04141d;font-weight:700;
+    font-family:'JetBrains Mono',monospace;font-size:13px;letter-spacing:0.5px;cursor:pointer;
+  }
+  .analyze-btn:disabled{opacity:0.5;cursor:default;}
+  .analyze-btn:hover:not(:disabled){filter:brightness(1.08);}
+
+  .kb-list{display:flex;flex-direction:column;gap:6px;margin-top:10px;}
+  .kb-item{font-size:12px;color:var(--text-dim);padding:8px 10px;background:var(--panel-2);border-radius:6px;border:1px solid var(--border);}
+  .kb-item b{color:var(--text);}
+
+  /* results */
+  .status-line{display:flex;align-items:center;gap:10px;margin-bottom:16px;}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--text-dim);flex-shrink:0;}
+  .dot.auto{background:var(--green);box-shadow:0 0 8px var(--green);}
+  .dot.escalate{background:var(--red);box-shadow:0 0 8px var(--red);animation:pulse 1.4s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.35;}}
+  .status-text{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;}
+  .status-text.auto{color:var(--green);}
+  .status-text.escalate{color:var(--red);}
+
+  .badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}
+  .badge{font-family:'JetBrains Mono',monospace;font-size:11px;padding:5px 10px;border-radius:5px;border:1px solid var(--border);color:var(--text-dim);}
+  .badge.category{color:var(--cyan);border-color:#1a4a5e;}
+  .badge.team{color:var(--amber);border-color:#5e4a1a;}
+
+  .meter-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+  .meter{}
+  .meter-label{font-size:11px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;margin-bottom:6px;display:flex;justify-content:space-between;}
+  .meter-bar{height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden;border:1px solid var(--border);}
+  .meter-fill{height:100%;border-radius:4px;transition:width .5s ease;}
+
+  .reply-box{background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:14px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;margin-bottom:10px;}
+  .sources{font-size:11px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;}
+  .sources b{color:var(--cyan);}
+
+  .empty{color:var(--text-dim);font-size:13px;text-align:center;padding:60px 20px;}
+  .loading{color:var(--cyan);font-size:13px;font-family:'JetBrains Mono',monospace;text-align:center;padding:60px 20px;}
+  .err{color:var(--red);font-size:12.5px;background:#2a1414;border:1px solid #4a2020;border-radius:8px;padding:12px;margin-top:10px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>TICKET<span>TRIAGE</span>CONSOLE — <span style="font-weight:400;font-size:14px;color:var(--text-dim);">PoC</span></h1>
+      <div class="subtitle">Классификация → confidence-routing → grounded-ответ (симуляция RAG по локальной базе знаний)</div>
+    </div>
+    <div class="threshold-box">
+      ПОРОГ АВТО-ОТВЕТА
+      <input type="range" id="threshold" min="0" max="100" value="75">
+      <span class="threshold-val" id="thresholdVal">75%</span>
+    </div>
+  </header>
+
+  <div class="grid">
+
+    <!-- LEFT: input -->
+    <div class="panel">
+      <div class="panel-title">Входящее обращение</div>
+      <textarea id="ticketText" placeholder="Вставьте текст обращения клиента...">Здравствуйте! Уже третий день не могу зайти в приложение, выдаёт ошибку авторизации после обновления. Оплатил подписку на год вперёд неделю назад, а пользоваться не могу — очень неприятно, деньги вроде не маленькие. Помогите разобраться, пожалуйста.</textarea>
+
+      <div class="samples">
+        <button class="sample-btn" data-t="Здравствуйте! Уже третий день не могу зайти в приложение, выдаёт ошибку авторизации после обновления. Оплатил подписку на год вперёд неделю назад, а пользоваться не могу — очень неприятно, деньги вроде не маленькие. Помогите разобраться, пожалуйста.">Тех. проблема + оплата</button>
+        <button class="sample-btn" data-t="Подскажите, пожалуйста, можно ли перенести подписку на другой аккаунт? Хочу передать доступ коллеге.">Простой вопрос</button>
+        <button class="sample-btn" data-t="Это уже не первый раз, когда с моей карты списывают деньги без предупреждения! Требую вернуть средства немедленно, иначе буду обращаться в банк и писать жалобу в надзорный орган.">Финансовая жалоба (риск)</button>
+        <button class="sample-btn" data-t="После вашего обновления приложение начало показывать чужие персональные данные другого пользователя в моём личном кабинете. Это очень серьёзно.">Инцидент безопасности</button>
+      </div>
+
+      <button class="analyze-btn" id="analyzeBtn">▶ ЗАПУСТИТЬ АНАЛИЗ</button>
+
+      <div class="panel-title" style="margin-top:22px;">База знаний (симуляция retrieval)</div>
+      <div class="kb-list" id="kbList"></div>
+    </div>
+
+    <!-- RIGHT: results -->
+    <div class="panel">
+      <div class="panel-title">Результат обработки</div>
+      <div id="results"><div class="empty">Запустите анализ, чтобы увидеть классификацию, маршрутизацию и предложенный ответ</div></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const KB = [
+  {id:'KB-01', title:'Ошибка авторизации после обновления', keywords:['авториз','вход','логин','ошибка','обновлен'],
+   text:'Если после обновления приложения не удаётся войти — это известная проблема кэша токена. Решение: разлогиниться, очистить кэш приложения в настройках устройства, войти заново. Если не помогло — сбросить пароль через "забыли пароль".'},
+  {id:'KB-02', title:'Перенос подписки на другой аккаунт', keywords:['перенос','подписк','аккаунт','передать','доступ'],
+   text:'Подписку нельзя напрямую перенести между аккаунтами. Клиент может отменить автопродление на старом аккаунте и оформить новую подписку на другом со скидкой lifetime-клиента, которая начисляется автоматически.'},
+  {id:'KB-03', title:'Политика возврата средств', keywords:['возврат','деньги','списан','оплат','средств','карт'],
+   text:'Возврат средств возможен в течение 14 дней с момента списания при обращении через форму возврата. Повторные необоснованные списания эскалируются в финансовый отдел для проверки биллинг-системы.'},
+  {id:'KB-04', title:'Протокол инцидентов безопасности данных', keywords:['персональн','данн','безопасн','утечк','чужие'],
+   text:'Любое подозрение на утечку или показ чужих персональных данных требует немедленной эскалации в security-команду. Автоматический ответ клиенту в таких случаях запрещён — только человек-оператор после подтверждения инцидента.'}
+];
+
+function renderKB(){
+  document.getElementById('kbList').innerHTML = KB.map(k=>`<div class="kb-item"><b>${k.id}</b> — ${k.title}</div>`).join('');
+}
+renderKB();
+
+document.querySelectorAll('.sample-btn').forEach(b=>{
+  b.addEventListener('click', ()=>{ document.getElementById('ticketText').value = b.dataset.t; });
+});
+
+const thresholdInput = document.getElementById('threshold');
+const thresholdVal = document.getElementById('thresholdVal');
+thresholdInput.addEventListener('input', ()=>{ thresholdVal.textContent = thresholdInput.value + '%'; });
+
+function retrieveKB(text){
+  const lower = text.toLowerCase();
+  const scored = KB.map(k=>{
+    const score = k.keywords.reduce((acc,kw)=> acc + (lower.includes(kw) ? 1 : 0), 0);
+    return {...k, score};
+  }).sort((a,b)=>b.score-a.score);
+  return scored.filter(s=>s.score>0).slice(0,2);
+}
+
+function meterColor(pct, invertRisk=false){
+  if(invertRisk){
+    if(pct>=70) return 'var(--red)';
+    if(pct>=40) return 'var(--amber)';
+    return 'var(--green)';
+  }
+  if(pct>=75) return 'var(--green)';
+  if(pct>=45) return 'var(--amber)';
+  return 'var(--red)';
+}
+
+async function callClaude(systemPrompt, userPrompt){
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      model:'claude-sonnet-4-6',
+      max_tokens:1000,
+      system: systemPrompt,
+      messages:[{role:'user', content:userPrompt}]
+    })
+  });
+  const data = await resp.json();
+  const textBlock = (data.content || []).find(c=>c.type==='text');
+  if(!textBlock) throw new Error('Пустой ответ модели');
+  return textBlock.text;
+}
+
+function parseJSON(raw){
+  const cleaned = raw.replace(/```json|```/g,'').trim();
+  return JSON.parse(cleaned);
+}
+
+async function analyze(){
+  const btn = document.getElementById('analyzeBtn');
+  const results = document.getElementById('results');
+  const text = document.getElementById('ticketText').value.trim();
+  if(!text) return;
+
+  btn.disabled = true;
+  results.innerHTML = '<div class="loading">▸ классификация тикета...</div>';
+
+  try{
+    // --- STAGE 1: classification (дешёвая быстрая стадия) ---
+    const classifySystem = `Ты — модуль классификации тикетов техподдержки. Всегда отвечай ТОЛЬКО валидным JSON без markdown-разметки и пояснений, строго по схеме:
+{
+  "category": "technical | billing | account | security_incident | general_question | complaint",
+  "team": "Tech Support | Billing | Security | Customer Care",
+  "urgency": число от 1 до 5,
+  "sentiment": "negative | neutral | positive",
+  "risk_flags": ["массив коротких тегов риска, если есть, иначе пустой"],
+  "confidence": число от 0 до 100 (насколько модель уверена в классификации и в том, что безопасно ответить автоматически),
+  "reasoning": "одно короткое предложение с объяснением"
+}
+Правило: если в обращении есть признаки утечки данных, угрозы судебных/регуляторных действий, повторных финансовых нарушений — confidence должен быть низким (ниже 50) и risk_flags заполнены, независимо от уверенности в самой категории.`;
+
+    const classifyRaw = await callClaude(classifySystem, text);
+    const classification = parseJSON(classifyRaw);
+
+    results.innerHTML = '<div class="loading">▸ подбор источников из базы знаний...</div>';
+    const kbDocs = retrieveKB(text);
+
+    const threshold = parseInt(thresholdInput.value, 10);
+    const autoEligible = classification.confidence >= threshold && classification.category !== 'security_incident';
+
+    let reply = null;
+    let usedDocs = [];
+
+    if(autoEligible && kbDocs.length > 0){
+      results.innerHTML = '<div class="loading">▸ генерация grounded-ответа по базе знаний...</div>';
+      usedDocs = kbDocs;
+      const kbContext = kbDocs.map(d=>`[${d.id}] ${d.title}: ${d.text}`).join('\n\n');
+      const replySystem = `Ты — ассистент поддержки. Составь короткий (3-5 предложений), вежливый ответ клиенту НА РУССКОМ ЯЗЫКЕ, используя ТОЛЬКО факты из предоставленных источников базы знаний ниже. Не придумывай ничего, чего нет в источниках. В конце в скобках укажи id использованных источников.
+
+Источники:
+${kbContext}`;
+      reply = await callClaude(replySystem, `Обращение клиента: "${text}"\n\nСоставь ответ.`);
+    }
+
+    renderResults(classification, autoEligible, reply, usedDocs, kbDocs);
+
+  }catch(err){
+    results.innerHTML = `<div class="err">Ошибка обработки: ${err.message}</div>`;
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+function renderResults(cls, autoEligible, reply, usedDocs, retrievedDocs){
+  const results = document.getElementById('results');
+  const urgencyPct = (cls.urgency/5)*100;
+  const confPct = cls.confidence;
+
+  let html = '';
+
+  html += `<div class="status-line">
+    <span class="dot ${autoEligible?'auto':'escalate'}"></span>
+    <span class="status-text ${autoEligible?'auto':'escalate'}">${autoEligible ? 'АВТО-МАРШРУТИЗАЦИЯ + ОТВЕТ' : 'ЭСКАЛАЦИЯ ОПЕРАТОРУ'}</span>
+  </div>`;
+
+  html += `<div class="badges">
+    <span class="badge category">${cls.category}</span>
+    <span class="badge team">→ ${cls.team}</span>
+    ${(cls.risk_flags||[]).map(f=>`<span class="badge" style="color:var(--red);border-color:#5e2020;">⚠ ${f}</span>`).join('')}
+  </div>`;
+
+  html += `<div class="meter-row">
+    <div class="meter">
+      <div class="meter-label"><span>Срочность</span><span>${cls.urgency}/5</span></div>
+      <div class="meter-bar"><div class="meter-fill" style="width:${urgencyPct}%;background:${meterColor(urgencyPct,true)}"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-label"><span>Уверенность модели</span><span>${cls.confidence}%</span></div>
+      <div class="meter-bar"><div class="meter-fill" style="width:${confPct}%;background:${meterColor(confPct)}"></div></div>
+    </div>
+  </div>`;
+
+  html += `<div class="kb-item" style="margin-bottom:14px;"><b>Тональность:</b> ${cls.sentiment} · <b>Обоснование:</b> ${cls.reasoning}</div>`;
+
+  if(reply){
+    html += `<div class="panel-title">Предложенный ответ (grounded)</div>`;
+    html += `<div class="reply-box">${reply.replace(/</g,'&lt;')}</div>`;
+    html += `<div class="sources"><b>Источники retrieval:</b> ${usedDocs.map(d=>d.id).join(', ')}</div>`;
+  } else {
+    html += `<div class="panel-title">Причина эскалации</div>`;
+    html += `<div class="reply-box" style="border-color:#4a2020;color:var(--text-dim);">
+      Уверенность модели (${cls.confidence}%) ниже установленного порога, либо категория требует обязательного участия человека (security_incident). Тикет направлен в очередь ${cls.team} для ручной обработки.
+      ${retrievedDocs.length ? '\n\nПотенциально релевантные источники для оператора: ' + retrievedDocs.map(d=>d.id).join(', ') : ''}
+    </div>`;
+  }
+
+  results.innerHTML = html;
+}
+
+document.getElementById('analyzeBtn').addEventListener('click', analyze);
+</script>
+</body>
+</html>
